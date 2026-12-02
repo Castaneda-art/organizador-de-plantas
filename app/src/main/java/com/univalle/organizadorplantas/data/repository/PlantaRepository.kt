@@ -10,21 +10,27 @@ import kotlinx.coroutines.flow.Flow
  */
 class PlantaRepository(private val plantaDao: PlantaDao) {
 
-    // TODO (Equipo): En el ViewModel, usar .stateIn(viewModelScope, ...) para convertir 
-    // este Flow en un StateFlow que la UI en Compose pueda observar con collectAsStateWithLifecycle().
     val todasLasPlantas: Flow<List<PlantaEntity>> = plantaDao.obtenerTodasLasPlantas()
 
-    // TODO (Equipo): Al llamar estas funciones desde el ViewModel, asegúrense de usar 
-    // viewModelScope.launch { repository.insertarPlanta(planta) }
+    fun obtenerPlantaPorId(id: Int): Flow<PlantaEntity?> {
+        return plantaDao.obtenerPlantaPorId(id)
+    }
+
     suspend fun insertarPlanta(planta: PlantaEntity) {
         plantaDao.insertarPlanta(planta)
     }
 
     suspend fun actualizarPlanta(planta: PlantaEntity) {
-        plantaDao.actualizarPlanta(planta)
+        check(plantaDao.actualizarDatos(planta.id, planta.nombre, planta.especie, planta.diasRiego, planta.nivelLuz) == 1) { "La planta ya no existe" }
+    }
+
+    suspend fun insertarPlantas(plantas: List<PlantaEntity>) = plantaDao.insertarPlantas(plantas)
+
+    suspend fun registrarRiego(id: Int, fecha: String) {
+        check(plantaDao.registrarRiego(id, fecha) == 1) { "La planta ya no existe" }
     }
 
     suspend fun eliminarPlanta(planta: PlantaEntity) {
-        plantaDao.eliminarPlanta(planta)
+        check(plantaDao.eliminarPlanta(planta) == 1) { "La planta ya no existe" }
     }
 }

@@ -11,5 +11,6 @@ data class PlantaEntity(
     val especie: String,
     val diasRiego: Int, // Representa cada cuántos días se debe regar
     val nivelLuz: String,
-    val imagenUri: String? = null // Opcional/nullable para la ruta de la foto
+    val imagenUri: String? = null,
+    val ultimoRiego: String? = null // Fecha local ISO (yyyy-MM-dd); null si se desconoce
 )

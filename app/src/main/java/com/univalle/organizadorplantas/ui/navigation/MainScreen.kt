@@ -6,10 +6,18 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,46 +32,69 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.univalle.organizadorplantas.data.local.datastore.UserPreferencesRepository
 import com.univalle.organizadorplantas.data.local.room.AppDatabase
 import com.univalle.organizadorplantas.data.repository.PlantaRepository
 import com.univalle.organizadorplantas.ui.screens.*
 import com.univalle.organizadorplantas.viewmodels.PlantaViewModel
+import com.univalle.organizadorplantas.viewmodels.ThemeViewModel
 
 @Composable
-fun MainScreen() {
+fun MainScreen(
+    themeViewModel: ThemeViewModel? = null,
+    plantaRepository: PlantaRepository? = null
+) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
-    // 1. Inyección manual de dependencias
-    // Obtenemos el contexto actual para inicializar la base de datos
+    // Inyección de dependencias
     val context = LocalContext.current
-    
-    // remember garantiza que no estemos recreando las instancias en cada recomposición de la UI
-    val database = remember { AppDatabase.getDatabase(context) }
-    val repository = remember { PlantaRepository(database.plantaDao()) }
-    val factory = remember { PlantaViewModel.Factory(repository) }
-    
-    // Obtenemos la instancia unificada de PlantaViewModel atada al ciclo de vida
+    val repository = remember(plantaRepository, context) { plantaRepository ?: PlantaRepository(AppDatabase.getDatabase(context).plantaDao()) }
+    val factory = remember(repository) { PlantaViewModel.Factory(repository) }
     val plantaViewModel: PlantaViewModel = viewModel(factory = factory)
 
-    // Definimos qué rutas deben mostrar la barra inferior
+    // Instancia de ThemeViewModel para Ajustes si no viene inyectada
+    val actualThemeViewModel: ThemeViewModel = themeViewModel ?: viewModel(
+        factory = ThemeViewModel.Factory(remember { UserPreferencesRepository(context.applicationContext) })
+    )
+
+    val ocupado by plantaViewModel.ocupado.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(plantaViewModel) {
+        plantaViewModel.mensajes.collectLatest { snackbar.showSnackbar(it) }
+    }
+    val recordatorios by actualThemeViewModel.areWateringRemindersEnabled.collectAsStateWithLifecycle()
+    val consejos by actualThemeViewModel.areSeasonalTipsEnabled.collectAsStateWithLifecycle()
+
+    // Rutas que muestran la barra inferior de navegación
     val rutasConBottomBar = listOf(
         Rutas.Dashboard.ruta,
-        Rutas.AnadirPlanta.ruta,
         Rutas.Alertas.ruta,
-        Rutas.Diagnostico.ruta
+        Rutas.AnadirPlanta.ruta,
+        Rutas.Diagnostico.ruta,
+        Rutas.Ajustes.ruta
     )
 
     val showBottomBar = currentRoute in rutasConBottomBar
 
     Scaffold(
+        snackbarHost = {
+            SnackbarHost(snackbar) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = MaterialTheme.colorScheme.inverseSurface,
+                    contentColor = MaterialTheme.colorScheme.inverseOnSurface
+                )
+            }
+        },
         bottomBar = {
             if (showBottomBar) {
                 NavigationBar {
                     NavigationBarItem(
-                        icon = { Icon(Icons.Default.Home, contentDescription = "Dashboard") },
+                        icon = { Icon(Icons.Default.Home, contentDescription = null) },
                         label = { Text("Jardín") },
+                        enabled = !ocupado,
                         selected = currentRoute == Rutas.Dashboard.ruta,
                         onClick = {
                             navController.navigate(Rutas.Dashboard.ruta) {
@@ -74,20 +105,9 @@ fun MainScreen() {
                         }
                     )
                     NavigationBarItem(
-                        icon = { Icon(Icons.Default.Add, contentDescription = "Añadir") },
-                        label = { Text("Añadir") },
-                        selected = currentRoute == Rutas.AnadirPlanta.ruta,
-                        onClick = {
-                            navController.navigate(Rutas.AnadirPlanta.ruta) {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        }
-                    )
-                    NavigationBarItem(
-                        icon = { Icon(Icons.Default.Notifications, contentDescription = "Alertas") },
+                        icon = { Icon(Icons.Default.Notifications, contentDescription = null) },
                         label = { Text("Alertas") },
+                        enabled = !ocupado,
                         selected = currentRoute == Rutas.Alertas.ruta,
                         onClick = {
                             navController.navigate(Rutas.Alertas.ruta) {
@@ -98,11 +118,38 @@ fun MainScreen() {
                         }
                     )
                     NavigationBarItem(
-                        icon = { Icon(Icons.Default.Build, contentDescription = "Diagnóstico") },
-                        label = { Text("Diagnóstico") },
+                        icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                        label = { Text("Añadir") },
+                        enabled = !ocupado,
+                        selected = currentRoute == Rutas.AnadirPlanta.ruta,
+                        onClick = {
+                            navController.navigate(Rutas.AnadirPlanta.ruta) {
+                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    )
+                    NavigationBarItem(
+                        icon = { Icon(Icons.Default.Build, contentDescription = null) },
+                        label = { Text("Salud") },
+                        enabled = !ocupado,
                         selected = currentRoute == Rutas.Diagnostico.ruta,
                         onClick = {
                             navController.navigate(Rutas.Diagnostico.ruta) {
+                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    )
+                    NavigationBarItem(
+                        icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                        label = { Text("Ajustes") },
+                        enabled = !ocupado,
+                        selected = currentRoute == Rutas.Ajustes.ruta,
+                        onClick = {
+                            navController.navigate(Rutas.Ajustes.ruta) {
                                 popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                                 launchSingleTop = true
                                 restoreState = true
@@ -115,32 +162,51 @@ fun MainScreen() {
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = Rutas.Splash.ruta, // La app iniciará en el Splash Screen
+            startDestination = Rutas.Dashboard.ruta,
             modifier = Modifier.padding(innerPadding)
         ) {
-            composable(Rutas.Splash.ruta) { SplashScreen(navController) }
-            composable(Rutas.Auth.ruta) { AuthScreen() }
-            
-            // TODO: Cuando el equipo termine el DashboardScreen, también podrán pasarle el 'plantaViewModel' aquí
-            composable(Rutas.Dashboard.ruta) { DashboardScreen() }
-            
-            // 2. Aquí inyectamos el navController y plantaViewModel en la vista creada
-            composable(Rutas.AnadirPlanta.ruta) { 
-                AnadirPlantaScreen(
-                    navController = navController, 
+
+            composable(Rutas.Dashboard.ruta) {
+                DashboardScreen(
+                    navController = navController,
                     viewModel = plantaViewModel
-                ) 
+                )
             }
-            
-            composable(Rutas.Alertas.ruta) { AlertasScreen() }
-            composable(Rutas.Diagnostico.ruta) { DiagnosticoScreen() }
-            
+
+            composable(Rutas.AnadirPlanta.ruta) {
+                AnadirPlantaScreen(
+                    navController = navController,
+                    viewModel = plantaViewModel
+                )
+            }
+
+            composable(Rutas.Alertas.ruta) {
+                AlertasScreen(
+                    navController = navController,
+                    viewModel = plantaViewModel,
+                    mostrarRecordatorios = recordatorios,
+                    mostrarConsejos = consejos
+                )
+            }
+
+            composable(Rutas.Diagnostico.ruta) {
+                DiagnosticoScreen(navController = navController)
+            }
+
+            composable(Rutas.Ajustes.ruta) {
+                AjustesScreen(themeViewModel = actualThemeViewModel)
+            }
+
             composable(
                 route = Rutas.DetallePlanta.ruta,
                 arguments = listOf(navArgument("plantaId") { type = NavType.IntType })
             ) { backStackEntry ->
-                val plantaId = backStackEntry.arguments?.getInt("plantaId")?.toString()
-                DetallePlantaScreen(plantaId = plantaId)
+                val plantaId = backStackEntry.arguments?.getInt("plantaId") ?: 0
+                DetallePlantaScreen(
+                    plantaId = plantaId,
+                    navController = navController,
+                    viewModel = plantaViewModel
+                )
             }
         }
     }

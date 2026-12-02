@@ -6,12 +6,21 @@ import androidx.lifecycle.viewModelScope
 import com.univalle.organizadorplantas.data.local.room.PlantaEntity
 import com.univalle.organizadorplantas.data.repository.PlantaRepository
 import com.univalle.organizadorplantas.viewmodels.state.PlantasUiState
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import com.univalle.organizadorplantas.domain.PlantaRules
+import java.time.LocalDate
+import android.util.Log
 
 class PlantaViewModel(private val repository: PlantaRepository) : ViewModel() {
 
@@ -20,38 +29,113 @@ class PlantaViewModel(private val repository: PlantaRepository) : ViewModel() {
     // y luego lo convertimos en un StateFlow con stateIn().
     val uiState: StateFlow<PlantasUiState> = repository.todasLasPlantas
         .map { lista ->
-            // Mapeamos la lista exitosa a nuestro estado Success
             PlantasUiState.Success(lista) as PlantasUiState
         }
         .catch { excepcion ->
-            // Si ocurre algún error en la recolección, emitimos el estado Error
-            emit(PlantasUiState.Error(excepcion.message ?: "Ocurrió un error inesperado al cargar las plantas"))
+            Log.e("Plantas", "Error de lectura", excepcion)
+            emit(PlantasUiState.Error("No fue posible cargar las plantas. Vuelve a abrir la aplicación."))
         }
         .stateIn(
             scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000), // Optimiza recursos: cancela el flujo si la UI no es visible por 5s
-            initialValue = PlantasUiState.Loading // Estado por defecto antes de que Room emita el primer valor
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = PlantasUiState.Loading
         )
 
-    // 2. Funciones Suspendidas (Corrutinas)
-    // Se ejecutan en el viewModelScope para asegurar que operen de manera segura
-    // en un hilo secundario y se cancelen si el ViewModel se destruye.
-    
-    fun agregarPlanta(planta: PlantaEntity) {
+    private val _ocupado = MutableStateFlow(false)
+    val ocupado = _ocupado.asStateFlow()
+    private val _error = MutableStateFlow<String?>(null)
+    val error = _error.asStateFlow()
+    private val _mensajes = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val mensajes = _mensajes.asSharedFlow()
+    fun limpiarError() { _error.value = null }
+
+    private fun operar(mensaje: String, onSuccess: () -> Unit = {}, accion: suspend () -> Unit) {
+        if (_ocupado.value) return
+        _ocupado.value = true
+        _error.value = null
         viewModelScope.launch {
-            repository.insertarPlanta(planta)
+            try {
+                accion()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("Plantas", "Error de escritura", e)
+                val texto = "No se pudo completar la operación. Inténtalo nuevamente."
+                _error.value = texto
+                _mensajes.emit(texto)
+                return@launch
+            } finally {
+                _ocupado.value = false
+            }
+            _mensajes.tryEmit(mensaje)
+            onSuccess()
         }
     }
 
-    fun eliminarPlanta(planta: PlantaEntity) {
-        viewModelScope.launch {
-            repository.eliminarPlanta(planta)
+    private fun validar(planta: PlantaEntity) {
+        require(PlantaRules.errorNombre(planta.nombre) == null)
+        require(PlantaRules.errorRiego(planta.diasRiego.toString()) == null)
+        require(PlantaRules.errorLuz(planta.nivelLuz) == null)
+    }
+
+    fun agregarPlanta(planta: PlantaEntity, onSuccess: () -> Unit = {}) = operar("Planta añadida al jardín", onSuccess) {
+        validar(planta)
+        repository.insertarPlanta(planta)
+    }
+    fun actualizarPlanta(planta: PlantaEntity, onSuccess: () -> Unit = {}) = operar("Planta actualizada", onSuccess) {
+        validar(planta)
+        repository.actualizarPlanta(planta)
+    }
+    fun eliminarPlanta(planta: PlantaEntity, onSuccess: () -> Unit = {}) = operar("Planta eliminada", onSuccess) {
+        repository.eliminarPlanta(planta)
+    }
+    fun registrarRiego(planta: PlantaEntity, hoy: LocalDate = LocalDate.now()) = operar("Riego registrado para ${planta.nombre}") {
+        repository.registrarRiego(planta.id, hoy.toString())
+    }
+
+    fun obtenerPlantaPorId(id: Int): Flow<PlantaEntity?> {
+        return repository.obtenerPlantaPorId(id)
+    }
+
+    fun cargarPlantasDeEjemplo() {
+        operar("Plantas de ejemplo añadidas") {
+            val ejemplos = listOf(
+                PlantaEntity(
+                    nombre = "Monstera Deliciosa",
+                    especie = "Monstera deliciosa",
+                    diasRiego = 7,
+                    nivelLuz = "Media"
+                ),
+                PlantaEntity(
+                    nombre = "Lengua de Suegra",
+                    especie = "Sansevieria trifasciata",
+                    diasRiego = 14,
+                    nivelLuz = "Baja"
+                ),
+                PlantaEntity(
+                    nombre = "Pothos Dorado",
+                    especie = "Epipremnum aureum",
+                    diasRiego = 4,
+                    nivelLuz = "Media"
+                ),
+                PlantaEntity(
+                    nombre = "Suculenta Echeveria",
+                    especie = "Echeveria elegans",
+                    diasRiego = 10,
+                    nivelLuz = "Alta"
+                ),
+                PlantaEntity(
+                    nombre = "Ficus Lyrata",
+                    especie = "Ficus lyrata",
+                    diasRiego = 5,
+                    nivelLuz = "Alta"
+                )
+            )
+            repository.insertarPlantas(ejemplos)
         }
     }
 
     // 3. Inyección del Repositorio Manual (Factory)
-    // Esta Factory permite crear instancias de PlantaViewModel pasándole el PlantaRepository 
-    // en el constructor, ya que ViewModelProvider por defecto no sabe cómo inyectar dependencias.
     class Factory(private val repository: PlantaRepository) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -62,46 +146,3 @@ class PlantaViewModel(private val repository: PlantaRepository) : ViewModel() {
         }
     }
 }
-
-/* 
-========================================================================================
- GUÍA PARA EL EQUIPO DE FRONTEND: 
- Cómo usar este ViewModel en Jetpack Compose
-========================================================================================
-
-Para instanciar e interactuar con este ViewModel desde, por ejemplo, el DashboardScreen:
-
-1. Importar la dependencia necesaria en Compose:
-   import androidx.lifecycle.compose.collectAsStateWithLifecycle
-
-2. Instanciar el ViewModel (idealmente pasándolo como parámetro en las rutas de MainScreen):
-   val database = AppDatabase.getDatabase(context)
-   val repository = PlantaRepository(database.plantaDao())
-   val factory = PlantaViewModel.Factory(repository)
-   val viewModel: PlantaViewModel = viewModel(factory = factory)
-
-3. Observar el estado en la UI reaccionando al ciclo de vida (¡Mejor práctica!):
-   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-
-4. Actualizar la UI en base al estado:
-   when (val state = uiState) {
-       is PlantasUiState.Loading -> {
-           CircularProgressIndicator() // Mostrar un spinner o esqueleto de carga
-       }
-       is PlantasUiState.Success -> {
-           val misPlantas = state.plantas
-           LazyColumn { 
-               items(misPlantas) { planta -> 
-                   PlantaItemCard(planta) // Dibujar cada planta
-               }
-           }
-       }
-       is PlantasUiState.Error -> {
-           Text("Error: ${state.message}", color = Color.Red) // Mostrar el error
-       }
-   }
-
-5. Para interactuar (ej. Borrar una planta al deslizar o hacer clic en un botón):
-   viewModel.eliminarPlanta(plantaActual)
-========================================================================================
-*/

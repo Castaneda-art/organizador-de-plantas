@@ -1,128 +1,106 @@
 package com.univalle.organizadorplantas.ui.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.univalle.organizadorplantas.data.local.room.PlantaEntity
+import com.univalle.organizadorplantas.domain.PlantaRules
+import com.univalle.organizadorplantas.ui.navigation.Rutas
 import com.univalle.organizadorplantas.viewmodels.PlantaViewModel
-import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun AnadirPlantaScreen(
-    navController: NavController,
-    viewModel: PlantaViewModel
-) {
-    // 1. Manejo de Estado (State) del Formulario
-    var nombre by remember { mutableStateOf("") }
-    var especie by remember { mutableStateOf("") }
-    var diasRiego by remember { mutableStateOf("") }
-    var nivelLuz by remember { mutableStateOf("") }
+fun AnadirPlantaScreen(navController: NavController, viewModel: PlantaViewModel) {
+    var nombre by rememberSaveable { mutableStateOf("") }
+    var especie by rememberSaveable { mutableStateOf("") }
+    var diasRiego by rememberSaveable { mutableStateOf("") }
+    var nivelLuz by rememberSaveable { mutableStateOf("Media") }
+    var intento by rememberSaveable { mutableStateOf(false) }
+    val ocupado by viewModel.ocupado.collectAsStateWithLifecycle()
+    val error by viewModel.error.collectAsStateWithLifecycle()
+    BackHandler(enabled = ocupado) { }
+    val errorNombre = if (intento) PlantaRules.errorNombre(nombre) else null
+    val errorRiego = if (intento) PlantaRules.errorRiego(diasRiego) else null
+    val errorLuz = if (intento) PlantaRules.errorLuz(nivelLuz) else null
 
-    // Control para mostrar el Snackbar y navegar
-    val snackbarHostState = remember { SnackbarHostState() }
-    val coroutineScope = rememberCoroutineScope()
-
-    // 2. Estructura Visual (Scaffold y TopAppBar)
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = { Text("Añadir Planta") },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Regresar")
-                    }
-                }
-            )
-        }
-    ) { innerPadding ->
-        // 3. Formulario (Column con OutlinedTextFields)
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            OutlinedTextField(
-                value = nombre,
-                onValueChange = { nombre = it },
-                label = { Text("Nombre de la planta") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
-
-            OutlinedTextField(
-                value = especie,
-                onValueChange = { especie = it },
-                label = { Text("Especie") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
-
-            OutlinedTextField(
-                value = diasRiego,
-                onValueChange = { diasRiego = it },
-                label = { Text("Días de Riego") },
-                modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true
-            )
-
-            // Usamos un TextField normal por ahora como solicitaste. 
-            // El equipo puede migrarlo a DropdownMenuItem (ExposedDropdownMenuBox) después.
-            OutlinedTextField(
-                value = nivelLuz,
-                onValueChange = { nivelLuz = it },
-                label = { Text("Nivel de Luz (Alta, Media, Baja)") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
-
-            Spacer(modifier = Modifier.weight(1f)) // Empuja el botón hacia la parte inferior si hay espacio
-
-            // 4. Botón de Guardar y Feedback Visual
-            Button(
-                modifier = Modifier.fillMaxWidth(),
-                // Previene guardar si el nombre está vacío
-                enabled = nombre.isNotBlank(),
-                onClick = {
-                    // Conversión segura para evitar crasheos si se ingresa texto no numérico accidentalmente
-                    val diasInt = diasRiego.toIntOrNull() ?: 1
-
-                    val nuevaPlanta = PlantaEntity(
-                        nombre = nombre,
-                        especie = especie,
-                        diasRiego = diasInt,
-                        nivelLuz = nivelLuz,
-                        imagenUri = null // Opcional por el momento
-                    )
-
-                    // Guardamos la planta a través del ViewModel (Room)
-                    viewModel.agregarPlanta(nuevaPlanta)
-
-                    // Mostramos el Snackbar y regresamos al Dashboard
-                    coroutineScope.launch {
-                        // El snackbar pausa la corrutina brevemente para mostrar el mensaje
-                        snackbarHostState.showSnackbar(
-                            message = "Planta añadida correctamente",
-                            duration = SnackbarDuration.Short
-                        )
-                        // popBackStack devuelve al usuario a la pantalla anterior (Dashboard)
-                        navController.popBackStack()
-                    }
-                }
-            ) {
-                Text("Guardar Planta")
+    LaunchedEffect(Unit) { viewModel.limpiarError() }
+    Scaffold(topBar = {
+        TopAppBar(title = { Text("Añadir Nueva Planta", fontWeight = FontWeight.Bold,
+            modifier = Modifier.semantics { heading() }) }, navigationIcon = {
+            IconButton(onClick = { navController.popBackStack() }, enabled = !ocupado) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Regresar")
             }
+        })
+    }) { innerPadding ->
+        Column(modifier = Modifier.fillMaxSize().padding(innerPadding).verticalScroll(rememberScrollState()).imePadding().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("Los campos marcados como obligatorios deben completarse.", style = MaterialTheme.typography.bodyMedium)
+            OutlinedTextField(value = nombre, onValueChange = { nombre = it }, enabled = !ocupado,
+                label = { Text("Nombre común (obligatorio)") }, placeholder = { Text("Ej: Monstera Deliciosa") },
+                isError = errorNombre != null, modifier = Modifier.fillMaxWidth().testTag("nombre_planta"), singleLine = true)
+            MensajeError(errorNombre)
+            OutlinedTextField(value = especie, onValueChange = { especie = it }, enabled = !ocupado,
+                label = { Text("Especie (opcional)") }, placeholder = { Text("Ej: Monstera deliciosa") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(value = diasRiego, onValueChange = { diasRiego = it }, enabled = !ocupado,
+                label = { Text("Días de riego (obligatorio)") }, placeholder = { Text("Ej: 7") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = errorRiego != null,
+                modifier = Modifier.fillMaxWidth().testTag("dias_riego"), singleLine = true)
+            MensajeError(errorRiego)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf("1", "3", "5", "7", "14").forEach { d ->
+                    FilterChip(selected = diasRiego == d, onClick = { diasRiego = d }, enabled = !ocupado,
+                        modifier = Modifier.heightIn(min = 48.dp), label = { Text("$d ${if (d == "1") "día" else "días"}") })
+                }
+            }
+            OutlinedTextField(value = nivelLuz, onValueChange = { nivelLuz = it }, enabled = !ocupado,
+                label = { Text("Nivel de luz solar") }, isError = errorLuz != null,
+                modifier = Modifier.fillMaxWidth(), singleLine = true)
+            MensajeError(errorLuz)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                PlantaRules.nivelesLuz.forEach { luz ->
+                    FilterChip(selected = nivelLuz.equals(luz, true), onClick = { nivelLuz = luz }, enabled = !ocupado,
+                        modifier = Modifier.heightIn(min = 48.dp), label = { Text("Luz $luz") })
+                }
+            }
+            MensajeError(error)
+            Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("guardar_planta"), enabled = !ocupado, onClick = {
+                intento = true
+                val dias = diasRiego.trim().toIntOrNull()
+                val luz = PlantaRules.normalizarLuz(nivelLuz)
+                if (PlantaRules.errorNombre(nombre) == null && dias != null && dias > 0 && luz != null) {
+                    viewModel.agregarPlanta(PlantaEntity(nombre = nombre.trim(), especie = especie.trim(), diasRiego = dias, nivelLuz = luz)) {
+                        nombre = ""; especie = ""; diasRiego = ""; nivelLuz = "Media"; intento = false
+                        if (navController.currentDestination?.route == Rutas.AnadirPlanta.ruta) {
+                            navController.navigate(Rutas.Dashboard.ruta) {
+                                popUpTo(Rutas.Dashboard.ruta) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+                }
+            }) { Text(if (ocupado) "Guardando…" else "Guardar Planta en Mi Jardín") }
         }
     }
 }
