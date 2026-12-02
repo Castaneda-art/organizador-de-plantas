@@ -2,6 +2,10 @@
 package com.univalle.organizadorplantas.ui.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -23,14 +27,16 @@ fun AjustesScreen(
     // Observa el estado del tema de forma reactiva con respecto al ciclo de vida
     val isDarkTheme by themeViewModel.isDarkTheme.collectAsStateWithLifecycle()
 
-    var recordatoriosActivos by remember { mutableStateOf(true) }
-    var alertasClima by remember { mutableStateOf(false) }
+    val recordatoriosActivos by themeViewModel.areWateringRemindersEnabled.collectAsStateWithLifecycle()
+    val alertasClima by themeViewModel.areSeasonalTipsEnabled.collectAsStateWithLifecycle()
+    val guardando by themeViewModel.guardando.collectAsStateWithLifecycle()
+    val error by themeViewModel.error.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
-                    Text("Ajustes", fontWeight = FontWeight.Bold)
+                    Text("Ajustes", fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                 }
             )
         },
@@ -44,6 +50,7 @@ fun AjustesScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            MensajeError(error)
             // Sección: Apariencia
             Text(
                 text = "Apariencia",
@@ -54,6 +61,7 @@ fun AjustesScreen(
 
             DarkThemePreferenceCard(
                 isDarkTheme = isDarkTheme,
+                enabled = !guardando,
                 onThemeChanged = { enabled ->
                     themeViewModel.toggleDarkTheme(enabled)
                 }
@@ -61,7 +69,7 @@ fun AjustesScreen(
 
             // Sección: Notificaciones
             Text(
-                text = "Notificaciones y Recordatorios",
+                text = "Recordatorios en la aplicación",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold
@@ -78,51 +86,23 @@ fun AjustesScreen(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Recordatorios de riego",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = "Notificar en los días programados para cada planta",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = recordatoriosActivos,
-                            onCheckedChange = { recordatoriosActivos = it }
-                        )
-                    }
+                    PreferenciaConDescripcion(
+                        titulo = "Recordatorios de riego",
+                        descripcion = "Mostrar fechas y estados de riego en Alertas (sin notificaciones del sistema)",
+                        checked = recordatoriosActivos,
+                        enabled = !guardando,
+                        onCheckedChange = themeViewModel::setWateringRemindersEnabled
+                    )
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Consejos estacionales",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = "Sugerencias de luz y temperatura según la estación",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = alertasClima,
-                            onCheckedChange = { alertasClima = it }
-                        )
-                    }
+                    PreferenciaConDescripcion(
+                        titulo = "Consejos de clima",
+                        descripcion = "Mostrar consejos de cuidado según el clima en Alertas",
+                        checked = alertasClima,
+                        enabled = !guardando,
+                        onCheckedChange = themeViewModel::setSeasonalTipsEnabled
+                    )
                 }
             }
 
@@ -145,34 +125,10 @@ fun AjustesScreen(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(text = "Aplicación", style = MaterialTheme.typography.bodyMedium)
-                        Text(text = "Organizador de Plantas", fontWeight = FontWeight.SemiBold)
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(text = "Versión", style = MaterialTheme.typography.bodyMedium)
-                        Text(text = "1.0.0", fontWeight = FontWeight.SemiBold)
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(text = "Persistencia", style = MaterialTheme.typography.bodyMedium)
-                        Text(text = "Room SQLite + DataStore", fontWeight = FontWeight.SemiBold)
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(text = "Institución", style = MaterialTheme.typography.bodyMedium)
-                        Text(text = "Universidad del Valle", fontWeight = FontWeight.SemiBold)
-                    }
+                    DatoAplicacion("Aplicación", "Floria")
+                    DatoAplicacion("Versión", "1.0.0")
+                    DatoAplicacion("Persistencia", "Room SQLite + DataStore")
+                    DatoAplicacion("Institución", "Universidad del Valle")
                 }
             }
         }
@@ -186,38 +142,56 @@ fun AjustesScreen(
 fun DarkThemePreferenceCard(
     isDarkTheme: Boolean,
     onThemeChanged: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Modo Oscuro",
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Text(
-                    text = "Activa el tema oscuro para descansar la vista",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+        PreferenciaConDescripcion(
+            titulo = "Modo Oscuro",
+            descripcion = "Activa el tema oscuro para descansar la vista",
+            checked = isDarkTheme,
+            enabled = enabled,
+            onCheckedChange = onThemeChanged,
+            modifier = Modifier.padding(16.dp)
+        )
+    }
+}
 
-            Switch(
-                checked = isDarkTheme,
-                onCheckedChange = { isChecked ->
-                    onThemeChanged(isChecked)
-                }
-            )
+@Composable
+internal fun PreferenciaConDescripcion(
+    titulo: String,
+    descripcion: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                value = checked, enabled = enabled, role = Role.Switch,
+                onValueChange = onCheckedChange
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(titulo, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Switch(checked = checked, onCheckedChange = null, enabled = enabled)
         }
+        Text(descripcion, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+internal fun DatoAplicacion(titulo: String, valor: String) {
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(titulo, style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(valor, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
     }
 }

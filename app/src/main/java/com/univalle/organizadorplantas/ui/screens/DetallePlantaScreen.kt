@@ -2,6 +2,7 @@ package com.univalle.organizadorplantas.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,7 +24,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.univalle.organizadorplantas.data.local.room.PlantaEntity
 import com.univalle.organizadorplantas.viewmodels.PlantaViewModel
-import kotlinx.coroutines.launch
+import com.univalle.organizadorplantas.domain.PlantaRules
+import com.univalle.organizadorplantas.viewmodels.state.PlantasUiState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -33,33 +39,34 @@ fun DetallePlantaScreen(
     viewModel: PlantaViewModel,
     modifier: Modifier = Modifier
 ) {
-    val plantaState by viewModel.obtenerPlantaPorId(plantaId).collectAsStateWithLifecycle(initialValue = null)
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val plantaState = (uiState as? PlantasUiState.Success)?.plantas?.firstOrNull { it.id == plantaId }
+    val ocupado by viewModel.ocupado.collectAsStateWithLifecycle()
+    val error by viewModel.error.collectAsStateWithLifecycle()
+    BackHandler(enabled = ocupado) { }
 
-    var mostrarDialogoEdicion by remember { mutableStateOf(false) }
-    var mostrarDialogoEliminar by remember { mutableStateOf(false) }
-    val snackbarHostState = remember { SnackbarHostState() }
-    val coroutineScope = rememberCoroutineScope()
+    var mostrarDialogoEdicion by rememberSaveable { mutableStateOf(false) }
+    var mostrarDialogoEliminar by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Detalle de Planta", fontWeight = FontWeight.SemiBold) },
+                title = { Text("Detalle de Planta", fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() }) },
                 navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
+                    IconButton(onClick = { navController.popBackStack() }, enabled = !ocupado) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Regresar")
                     }
                 },
                 actions = {
                     if (plantaState != null) {
-                        IconButton(onClick = { mostrarDialogoEdicion = true }) {
+                        IconButton(onClick = { viewModel.limpiarError(); mostrarDialogoEdicion = true }, enabled = !ocupado) {
                             Icon(
                                 imageVector = Icons.Default.Edit,
                                 contentDescription = "Editar",
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
-                        IconButton(onClick = { mostrarDialogoEliminar = true }) {
+                        IconButton(onClick = { viewModel.limpiarError(); mostrarDialogoEliminar = true }, enabled = !ocupado) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
                                 contentDescription = "Eliminar",
@@ -74,7 +81,13 @@ fun DetallePlantaScreen(
     ) { innerPadding ->
         val planta = plantaState
 
-        if (planta == null) {
+        if (uiState is PlantasUiState.Loading) {
+            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else if (uiState is PlantasUiState.Error) {
+            Box(Modifier.fillMaxSize().padding(innerPadding).padding(16.dp), contentAlignment = Alignment.Center) {
+                MensajeError((uiState as PlantasUiState.Error).message)
+            }
+        } else if (planta == null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -130,6 +143,7 @@ fun DetallePlantaScreen(
                         Box(
                             modifier = Modifier
                                 .size(88.dp)
+                                .clearAndSetSemantics {}
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.surface),
                             contentAlignment = Alignment.Center
@@ -160,18 +174,8 @@ fun DetallePlantaScreen(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        AssistChip(
-                            onClick = { },
-                            label = { Text("Estado: Activa y Saludable") },
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Default.Check,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        )
+                        Text("Planta registrada", style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                 }
 
@@ -204,16 +208,10 @@ fun DetallePlantaScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        Button(
-                            onClick = {
-                                coroutineScope.launch {
-                                    snackbarHostState.showSnackbar(
-                                        "¡Riego registrado para ${planta.nombre}! Próximo riego en ${planta.diasRiego} días."
-                                    )
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
+                        Text("Último riego: ${planta.ultimoRiego ?: "Sin registro"}")
+                        Text(PlantaRules.estadoRiego(planta))
+                        Button(onClick = { viewModel.registrarRiego(planta) }, enabled = !ocupado,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                             Text("Marcar como regada hoy")
                         }
                     }
@@ -289,7 +287,7 @@ fun DetallePlantaScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     OutlinedButton(
-                        onClick = { mostrarDialogoEdicion = true },
+                        onClick = { viewModel.limpiarError(); mostrarDialogoEdicion = true }, enabled = !ocupado,
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -298,7 +296,7 @@ fun DetallePlantaScreen(
                     }
 
                     Button(
-                        onClick = { mostrarDialogoEliminar = true },
+                        onClick = { viewModel.limpiarError(); mostrarDialogoEliminar = true }, enabled = !ocupado,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error
                         ),
@@ -319,13 +317,10 @@ fun DetallePlantaScreen(
     if (mostrarDialogoEdicion && plantaState != null) {
         EditarPlantaDialog(
             planta = plantaState!!,
+            ocupado = ocupado, error = error,
             onDismiss = { mostrarDialogoEdicion = false },
             onConfirm = { plantaActualizada ->
-                viewModel.actualizarPlanta(plantaActualizada)
-                mostrarDialogoEdicion = false
-                coroutineScope.launch {
-                    snackbarHostState.showSnackbar("Planta actualizada correctamente")
-                }
+                viewModel.actualizarPlanta(plantaActualizada) { mostrarDialogoEdicion = false }
             }
         )
     }
@@ -334,16 +329,19 @@ fun DetallePlantaScreen(
     if (mostrarDialogoEliminar && plantaState != null) {
         val planta = plantaState!!
         AlertDialog(
-            onDismissRequest = { mostrarDialogoEliminar = false },
+            onDismissRequest = { if (!ocupado) mostrarDialogoEliminar = false },
             title = { Text("Eliminar planta") },
-            text = { Text("¿Estás seguro de que deseas eliminar \"${planta.nombre}\"? Esta acción no se puede deshacer.") },
+            text = { Column { Text("¿Estás seguro de que deseas eliminar \"${planta.nombre}\"? Esta acción no se puede deshacer."); MensajeError(error) } },
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.eliminarPlanta(planta)
-                        mostrarDialogoEliminar = false
-                        navController.popBackStack()
+                        viewModel.eliminarPlanta(planta) {
+                            mostrarDialogoEliminar = false
+                            if (navController.currentDestination?.route == com.univalle.organizadorplantas.ui.navigation.Rutas.DetallePlanta.ruta &&
+                                navController.currentBackStackEntry?.arguments?.getInt("plantaId") == plantaId) navController.popBackStack()
+                        }
                     },
+                    enabled = !ocupado,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error
                     )
@@ -352,7 +350,7 @@ fun DetallePlantaScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { mostrarDialogoEliminar = false }) {
+                TextButton(onClick = { mostrarDialogoEliminar = false }, enabled = !ocupado) {
                     Text("Cancelar")
                 }
             }

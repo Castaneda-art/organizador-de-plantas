@@ -20,25 +20,28 @@ import com.univalle.organizadorplantas.data.local.room.PlantaEntity
 import com.univalle.organizadorplantas.ui.navigation.Rutas
 import com.univalle.organizadorplantas.viewmodels.PlantaViewModel
 import com.univalle.organizadorplantas.viewmodels.state.PlantasUiState
-import kotlinx.coroutines.launch
+import com.univalle.organizadorplantas.domain.PlantaRules
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AlertasScreen(
     navController: NavController,
     viewModel: PlantaViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    mostrarRecordatorios: Boolean = true,
+    mostrarConsejos: Boolean = false
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
-    val coroutineScope = rememberCoroutineScope()
+    val ocupado by viewModel.ocupado.collectAsStateWithLifecycle()
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
-                    Text("Alertas y Riegos", fontWeight = FontWeight.Bold)
+                    Text("Alertas y Riegos", fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                 }
             )
         },
@@ -65,7 +68,9 @@ fun AlertasScreen(
                 }
 
                 is PlantasUiState.Success -> {
-                    val plantas = state.plantas
+                    val plantas = remember(state.plantas) {
+                        state.plantas.sortedWith(compareBy { PlantaRules.proximoRiego(it) })
+                    }
 
                     if (plantas.isEmpty()) {
                         Column(
@@ -82,7 +87,7 @@ fun AlertasScreen(
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Añade plantas a tu jardín para generar calendarios y recordatorios automáticos de riego.",
+                                text = "Añade plantas a tu jardín para consultar y registrar los riegos.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -118,17 +123,20 @@ fun AlertasScreen(
                                         )
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
-                                            text = "${plantas.size} plantas con seguimiento activo de hidratación.",
+                                            text = "${plantas.size} plantas registradas en el jardín.",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer
                                         )
                                     }
                                 }
                             }
 
+                            if (mostrarConsejos) item {
+                                Text("Consejo de clima: revisa la humedad del sustrato con más frecuencia en días calurosos y reduce el riego si tarda en secarse.", style = MaterialTheme.typography.bodyMedium)
+                            }
                             item {
                                 Text(
-                                    text = "Recordatorios por Planta",
+                                    text = if (mostrarRecordatorios) "Recordatorios por Planta" else "Registro de riegos (recordatorios desactivados)",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Bold,
@@ -139,13 +147,9 @@ fun AlertasScreen(
                             items(plantas, key = { it.id }) { planta ->
                                 AlertaPlantaCard(
                                     planta = planta,
-                                    onMarcarRegada = {
-                                        coroutineScope.launch {
-                                            snackbarHostState.showSnackbar(
-                                                "Se registró el riego para ${planta.nombre}. Próximo en ${planta.diasRiego} días."
-                                            )
-                                        }
-                                    },
+                                    onMarcarRegada = { viewModel.registrarRiego(planta) },
+                                    ocupado = ocupado,
+                                    mostrarRecordatorios = mostrarRecordatorios,
                                     onClick = {
                                         navController.navigate(Rutas.DetallePlanta.crearRuta(planta.id))
                                     }
@@ -159,12 +163,15 @@ fun AlertasScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AlertaPlantaCard(
     planta: PlantaEntity,
     onMarcarRegada: () -> Unit,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    ocupado: Boolean = false,
+    mostrarRecordatorios: Boolean = true
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -184,6 +191,7 @@ fun AlertaPlantaCard(
                 Box(
                     modifier = Modifier
                         .size(42.dp)
+                        .clearAndSetSemantics {}
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.secondaryContainer),
                     contentAlignment = Alignment.Center
@@ -198,7 +206,7 @@ fun AlertaPlantaCard(
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                     Text(
                         text = planta.nombre,
                         style = MaterialTheme.typography.titleMedium,
@@ -211,30 +219,24 @@ fun AlertaPlantaCard(
                     )
                 }
 
-                // Badge de prioridad
-                val prioridadTexto = when {
-                    planta.diasRiego <= 3 -> "Frecuente"
-                    planta.diasRiego <= 7 -> "Regular"
-                    else -> "Espaciado"
-                }
-
-                AssistChip(
-                    onClick = onClick,
-                    label = { Text(prioridadTexto) }
-                )
             }
+            Text(
+                text = "Último riego: ${planta.ultimoRiego ?: "Sin registro"}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (mostrarRecordatorios) Text(PlantaRules.estadoRiego(planta), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface)
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(onClick = onClick) {
+            FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text("Ver detalles")
                 }
 
                 Button(
                     onClick = onMarcarRegada,
+                    enabled = !ocupado,
+                    modifier = Modifier.heightIn(min = 48.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Text("Regar hoy")

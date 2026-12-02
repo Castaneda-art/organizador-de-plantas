@@ -16,8 +16,16 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.univalle.organizadorplantas.domain.PlantaRules
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -40,23 +48,29 @@ fun DashboardScreen(
     // 1. Observación reactiva del estado del ViewModel
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    val ocupado by viewModel.ocupado.collectAsStateWithLifecycle()
+    val error by viewModel.error.collectAsStateWithLifecycle()
+
     // Estados locales para búsqueda, edición y eliminación
-    var filtroBusqueda by remember { mutableStateOf("") }
-    var plantaAEditar by remember { mutableStateOf<PlantaEntity?>(null) }
-    var plantaAEliminar by remember { mutableStateOf<PlantaEntity?>(null) }
+    var filtroBusqueda by rememberSaveable { mutableStateOf("") }
+    var idEditar by rememberSaveable { mutableStateOf<Int?>(null) }
+    var idEliminar by rememberSaveable { mutableStateOf<Int?>(null) }
+    val plantasActuales = (uiState as? PlantasUiState.Success)?.plantas.orEmpty()
+    val plantaAEditar = plantasActuales.firstOrNull { it.id == idEditar }
+    val plantaAEliminar = plantasActuales.firstOrNull { it.id == idEliminar }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
-                    Text("Mi Jardín", fontWeight = FontWeight.Bold)
+                    Text("Mi Jardín", fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                 }
             )
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { navController.navigate(Rutas.AnadirPlanta.ruta) },
-                icon = { Icon(Icons.Default.Add, contentDescription = "Añadir planta") },
+                icon = { Icon(Icons.Default.Add, contentDescription = null) },
                 text = { Text("Añadir Planta") }
             )
         },
@@ -102,19 +116,13 @@ fun DashboardScreen(
                     if (todasLasPlantas.isEmpty()) {
                         EmptyPlantasView(
                             onAnadirClick = { navController.navigate(Rutas.AnadirPlanta.ruta) },
-                            onCargarEjemplosClick = { viewModel.cargarPlantasDeEjemplo() }
+                            onCargarEjemplosClick = { viewModel.cargarPlantasDeEjemplo() },
+                            ocupado = ocupado
                         )
                     } else {
                         // Filtrado por buscador
                         val plantasFiltradas = remember(todasLasPlantas, filtroBusqueda) {
-                            if (filtroBusqueda.isBlank()) {
-                                todasLasPlantas
-                            } else {
-                                todasLasPlantas.filter {
-                                    it.nombre.contains(filtroBusqueda, ignoreCase = true) ||
-                                            it.especie.contains(filtroBusqueda, ignoreCase = true)
-                                }
-                            }
+                            PlantaRules.buscar(todasLasPlantas, filtroBusqueda)
                         }
 
                         LazyColumn(
@@ -137,12 +145,12 @@ fun DashboardScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(vertical = 4.dp),
-                                    placeholder = { Text("Buscar planta por nombre o especie...") },
-                                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Buscar") },
+                                    label = { Text("Buscar por nombre o especie") },
+                                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                                     trailingIcon = {
                                         if (filtroBusqueda.isNotEmpty()) {
                                             IconButton(onClick = { filtroBusqueda = "" }) {
-                                                Icon(Icons.Default.Clear, contentDescription = "Limpiar")
+                                                Icon(Icons.Default.Clear, contentDescription = "Limpiar búsqueda")
                                             }
                                         }
                                     },
@@ -179,6 +187,9 @@ fun DashboardScreen(
                                 }
                             }
 
+                            if (plantasFiltradas.isEmpty()) {
+                                item { Text("No se encontraron plantas. Prueba con otro nombre o especie.") }
+                            }
                             // Lista de tarjetas visuales de plantas
                             items(
                                 items = plantasFiltradas,
@@ -189,8 +200,8 @@ fun DashboardScreen(
                                     onClick = {
                                         navController.navigate(Rutas.DetallePlanta.crearRuta(planta.id))
                                     },
-                                    onEdit = { plantaAEditar = planta },
-                                    onDelete = { plantaAEliminar = planta }
+                                    onEdit = { viewModel.limpiarError(); idEditar = planta.id },
+                                    onDelete = { viewModel.limpiarError(); idEliminar = planta.id }
                                 )
                             }
                         }
@@ -204,10 +215,10 @@ fun DashboardScreen(
     plantaAEditar?.let { planta ->
         EditarPlantaDialog(
             planta = planta,
-            onDismiss = { plantaAEditar = null },
+            ocupado = ocupado, error = error,
+            onDismiss = { idEditar = null },
             onConfirm = { plantaActualizada ->
-                viewModel.actualizarPlanta(plantaActualizada)
-                plantaAEditar = null
+                viewModel.actualizarPlanta(plantaActualizada) { idEditar = null }
             }
         )
     }
@@ -215,15 +226,15 @@ fun DashboardScreen(
     // Diálogo para Confirmar Eliminación (Delete)
     plantaAEliminar?.let { planta ->
         AlertDialog(
-            onDismissRequest = { plantaAEliminar = null },
+            onDismissRequest = { if (!ocupado) idEliminar = null },
             title = { Text("Eliminar planta") },
-            text = { Text("¿Deseas eliminar \"${planta.nombre}\" de tu jardín? Esta acción no se puede deshacer.") },
+            text = { Column { Text("¿Deseas eliminar \"${planta.nombre}\" de tu jardín? Esta acción no se puede deshacer."); MensajeError(error) } },
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.eliminarPlanta(planta)
-                        plantaAEliminar = null
+                        viewModel.eliminarPlanta(planta) { idEliminar = null }
                     },
+                    enabled = !ocupado,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error
                     )
@@ -232,7 +243,7 @@ fun DashboardScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { plantaAEliminar = null }) {
+                TextButton(onClick = { idEliminar = null }, enabled = !ocupado) {
                     Text("Cancelar")
                 }
             }
@@ -271,7 +282,7 @@ fun ResumenJardinCard(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = if (totalPlantas == 1) "1 planta registrada y cuidada" else "$totalPlantas plantas registradas y cuidadas",
+                    text = if (totalPlantas == 1) "1 planta registrada" else "$totalPlantas plantas registradas",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                 )
@@ -298,6 +309,7 @@ fun ResumenJardinCard(
 /**
  * Tarjeta visual interactiva para mostrar los datos de una planta en la lista
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlantaVisualCard(
     planta: PlantaEntity,
@@ -309,7 +321,7 @@ fun PlantaVisualCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .clickable(onClickLabel = "Ver detalles de ${planta.nombre}", onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         colors = CardDefaults.cardColors(
@@ -329,6 +341,7 @@ fun PlantaVisualCard(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
+                        .clearAndSetSemantics {}
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
@@ -348,16 +361,12 @@ fun PlantaVisualCard(
                     Text(
                         text = planta.nombre,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = planta.especie.ifBlank { "Sin especie especificada" },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -386,19 +395,9 @@ fun PlantaVisualCard(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Chips con información visual de cuidados
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AssistChip(
-                    onClick = onClick,
-                    label = { Text("Cada ${planta.diasRiego} días") }
-                )
-                AssistChip(
-                    onClick = onClick,
-                    label = { Text("Luz ${planta.nivelLuz.ifBlank { "Media" }}") }
-                )
+            FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Riego cada ${planta.diasRiego} días", style = MaterialTheme.typography.bodyMedium)
+                Text("Luz ${planta.nivelLuz.ifBlank { "Media" }}", style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -411,11 +410,13 @@ fun PlantaVisualCard(
 fun EmptyPlantasView(
     onAnadirClick: () -> Unit,
     onCargarEjemplosClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    ocupado: Boolean = false
 ) {
     Column(
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -444,6 +445,7 @@ fun EmptyPlantasView(
         Spacer(modifier = Modifier.height(12.dp))
         OutlinedButton(
             onClick = onCargarEjemplosClick,
+            enabled = !ocupado,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("Cargar plantas de ejemplo")
@@ -458,73 +460,46 @@ fun EmptyPlantasView(
 fun EditarPlantaDialog(
     planta: PlantaEntity,
     onDismiss: () -> Unit,
-    onConfirm: (PlantaEntity) -> Unit
+    onConfirm: (PlantaEntity) -> Unit,
+    ocupado: Boolean = false,
+    error: String? = null
 ) {
-    var nombre by remember { mutableStateOf(planta.nombre) }
-    var especie by remember { mutableStateOf(planta.especie) }
-    var diasRiego by remember { mutableStateOf(planta.diasRiego.toString()) }
-    var nivelLuz by remember { mutableStateOf(planta.nivelLuz) }
-
+    var nombre by rememberSaveable(planta.id) { mutableStateOf(planta.nombre) }
+    var especie by rememberSaveable(planta.id) { mutableStateOf(planta.especie) }
+    var diasRiego by rememberSaveable(planta.id) { mutableStateOf(planta.diasRiego.toString()) }
+    var nivelLuz by rememberSaveable(planta.id) { mutableStateOf(planta.nivelLuz) }
+    var intento by rememberSaveable(planta.id) { mutableStateOf(false) }
+    val errorNombre = if (intento) PlantaRules.errorNombre(nombre) else null
+    val errorRiego = if (intento) PlantaRules.errorRiego(diasRiego) else null
+    val errorLuz = if (intento) PlantaRules.errorLuz(nivelLuz) else null
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!ocupado) onDismiss() },
         title = { Text("Editar Planta") },
         text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedTextField(
-                    value = nombre,
-                    onValueChange = { nombre = it },
-                    label = { Text("Nombre") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = especie,
-                    onValueChange = { especie = it },
-                    label = { Text("Especie") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = diasRiego,
-                    onValueChange = { diasRiego = it },
-                    label = { Text("Días de Riego") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = nivelLuz,
-                    onValueChange = { nivelLuz = it },
-                    label = { Text("Nivel de Luz (Alta, Media, Baja)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(value = nombre, onValueChange = { nombre = it }, label = { Text("Nombre (obligatorio)") },
+                    enabled = !ocupado, isError = errorNombre != null, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("editar_nombre"))
+                MensajeError(errorNombre)
+                OutlinedTextField(value = especie, onValueChange = { especie = it }, label = { Text("Especie (opcional)") },
+                    enabled = !ocupado, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = diasRiego, onValueChange = { diasRiego = it }, label = { Text("Días de riego (obligatorio)") },
+                    enabled = !ocupado, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = errorRiego != null,
+                    singleLine = true, modifier = Modifier.fillMaxWidth().testTag("editar_dias"))
+                MensajeError(errorRiego)
+                OutlinedTextField(value = nivelLuz, onValueChange = { nivelLuz = it }, label = { Text("Nivel de luz (Alta, Media, Baja)") },
+                    enabled = !ocupado, isError = errorLuz != null, singleLine = true, modifier = Modifier.fillMaxWidth())
+                MensajeError(errorLuz)
+                MensajeError(error)
             }
         },
-        confirmButton = {
-            Button(
-                enabled = nombre.isNotBlank(),
-                onClick = {
-                    val diasInt = diasRiego.toIntOrNull() ?: planta.diasRiego
-                    val actualizada = planta.copy(
-                        nombre = nombre.trim(),
-                        especie = especie.trim(),
-                        diasRiego = diasInt,
-                        nivelLuz = nivelLuz.trim()
-                    )
-                    onConfirm(actualizada)
-                }
-            ) {
-                Text("Guardar")
+        confirmButton = { Button(enabled = !ocupado, onClick = {
+            intento = true
+            val dias = diasRiego.trim().toIntOrNull()
+            val luz = PlantaRules.normalizarLuz(nivelLuz)
+            if (PlantaRules.errorNombre(nombre) == null && dias != null && dias > 0 && luz != null) {
+                onConfirm(planta.copy(nombre = nombre.trim(), especie = especie.trim(), diasRiego = dias, nivelLuz = luz))
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancelar")
-            }
-        }
+        }) { Text(if (ocupado) "Guardando…" else "Guardar cambios") } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !ocupado) { Text("Cancelar") } }
     )
 }

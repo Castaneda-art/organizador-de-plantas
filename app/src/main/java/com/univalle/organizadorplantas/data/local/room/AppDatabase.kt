@@ -4,8 +4,10 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [PlantaEntity::class], version = 1, exportSchema = false)
+@Database(entities = [PlantaEntity::class], version = 2, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun plantaDao(): PlantaDao
@@ -15,19 +17,22 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE plantas ADD COLUMN ultimoRiego TEXT")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             // Devuelve la instancia si ya existe, o crea una nueva si es nula en un bloque sincronizado
             return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
+                INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "organizador_plantas_db"
                 )
-                // .fallbackToDestructiveMigration() // Opcional: útil en la fase inicial de desarrollo si cambias entidades
-                .build()
-                
-                INSTANCE = instance
-                instance
+                .addMigrations(MIGRATION_1_2)
+                .build().also { INSTANCE = it }
             }
         }
     }

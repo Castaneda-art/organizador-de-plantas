@@ -1,8 +1,6 @@
 package com.univalle.organizadorplantas.ui.navigation
 
 sealed class Rutas(val ruta: String) {
-    object Splash : Rutas("splash")
-    object Auth : Rutas("auth")
     object Dashboard : Rutas("dashboard")
     object AnadirPlanta : Rutas("anadir_planta")
     object Alertas : Rutas("alertas")

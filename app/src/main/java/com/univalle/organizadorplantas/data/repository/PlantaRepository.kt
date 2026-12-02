@@ -21,10 +21,16 @@ class PlantaRepository(private val plantaDao: PlantaDao) {
     }
 
     suspend fun actualizarPlanta(planta: PlantaEntity) {
-        plantaDao.actualizarPlanta(planta)
+        check(plantaDao.actualizarDatos(planta.id, planta.nombre, planta.especie, planta.diasRiego, planta.nivelLuz) == 1) { "La planta ya no existe" }
+    }
+
+    suspend fun insertarPlantas(plantas: List<PlantaEntity>) = plantaDao.insertarPlantas(plantas)
+
+    suspend fun registrarRiego(id: Int, fecha: String) {
+        check(plantaDao.registrarRiego(id, fecha) == 1) { "La planta ya no existe" }
     }
 
     suspend fun eliminarPlanta(planta: PlantaEntity) {
-        plantaDao.eliminarPlanta(planta)
+        check(plantaDao.eliminarPlanta(planta) == 1) { "La planta ya no existe" }
     }
 }

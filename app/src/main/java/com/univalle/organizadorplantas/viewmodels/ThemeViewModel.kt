@@ -9,6 +9,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import android.util.Log
 
 /**
  * ViewModel que expone y actualiza las preferencias de usuario almacenadas en DataStore.
@@ -37,20 +41,39 @@ class ThemeViewModel(private val preferencesRepository: UserPreferencesRepositor
             initialValue = false
         )
 
-    fun toggleDarkTheme(enabled: Boolean) {
+    private val _error = MutableStateFlow<String?>(null)
+    val error = _error.asStateFlow()
+    private val _guardando = MutableStateFlow(false)
+    val guardando = _guardando.asStateFlow()
+
+    private fun guardar(accion: suspend () -> Unit) {
+        if (_guardando.value) return
+        _guardando.value = true
+        _error.value = null
         viewModelScope.launch {
+            try { accion() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                Log.e("Preferencias", "Error de escritura", e)
+                _error.value = "No se pudo guardar la preferencia. Inténtalo de nuevo."
+            } finally { _guardando.value = false }
+        }
+    }
+
+    fun toggleDarkTheme(enabled: Boolean) {
+        guardar {
             preferencesRepository.setDarkTheme(enabled)
         }
     }
 
     fun setWateringRemindersEnabled(enabled: Boolean) {
-        viewModelScope.launch {
+        guardar {
             preferencesRepository.setWateringRemindersEnabled(enabled)
         }
     }
 
     fun setSeasonalTipsEnabled(enabled: Boolean) {
-        viewModelScope.launch {
+        guardar {
             preferencesRepository.setSeasonalTipsEnabled(enabled)
         }
     }

@@ -10,8 +10,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,13 +77,13 @@ fun DiagnosticoScreen(
         )
     }
 
-    var sintomaSeleccionadoId by remember { mutableStateOf<Int?>(null) }
+    var sintomaSeleccionadoId by rememberSaveable { mutableStateOf<Int?>(null) }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
-                    Text("Diagnóstico Botánico", fontWeight = FontWeight.Bold)
+                    Text("Diagnóstico Botánico", fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                 }
             )
         },
@@ -86,6 +92,7 @@ fun DiagnosticoScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
+                .testTag("lista_sintomas")
                 .padding(innerPadding),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -120,7 +127,7 @@ fun DiagnosticoScreen(
                             Text(
                                 text = "Selecciona el síntoma visible en tu planta para ver la causa y solución recomendada.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.9f)
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
                             )
                         }
                     }
@@ -140,11 +147,7 @@ fun DiagnosticoScreen(
                 val expandido = sintomaSeleccionadoId == item.id
 
                 Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            sintomaSeleccionadoId = if (expandido) null else item.id
-                        },
+                    modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
@@ -153,7 +156,15 @@ fun DiagnosticoScreen(
                             .fillMaxWidth()
                             .padding(16.dp)
                     ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .semantics { stateDescription = if (expandido) "Expandido" else "Contraído" }
+                                .clickable(role = Role.Button, onClickLabel = if (expandido) "Ocultar consejo" else "Mostrar consejo") {
+                                    sintomaSeleccionadoId = if (expandido) null else item.id
+                                }
+                        ) {
                             Text(
                                 text = item.sintoma,
                                 style = MaterialTheme.typography.titleMedium,
@@ -162,7 +173,7 @@ fun DiagnosticoScreen(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = if (expandido) "Toca para colapsar" else "Toca para ver causas y solución",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }

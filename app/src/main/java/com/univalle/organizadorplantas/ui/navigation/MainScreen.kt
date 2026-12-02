@@ -11,6 +11,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,7 +41,8 @@ import com.univalle.organizadorplantas.viewmodels.ThemeViewModel
 
 @Composable
 fun MainScreen(
-    themeViewModel: ThemeViewModel? = null
+    themeViewModel: ThemeViewModel? = null,
+    plantaRepository: PlantaRepository? = null
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -42,15 +50,22 @@ fun MainScreen(
 
     // Inyección de dependencias
     val context = LocalContext.current
-    val database = remember { AppDatabase.getDatabase(context) }
-    val repository = remember { PlantaRepository(database.plantaDao()) }
-    val factory = remember { PlantaViewModel.Factory(repository) }
+    val repository = remember(plantaRepository, context) { plantaRepository ?: PlantaRepository(AppDatabase.getDatabase(context).plantaDao()) }
+    val factory = remember(repository) { PlantaViewModel.Factory(repository) }
     val plantaViewModel: PlantaViewModel = viewModel(factory = factory)
 
     // Instancia de ThemeViewModel para Ajustes si no viene inyectada
     val actualThemeViewModel: ThemeViewModel = themeViewModel ?: viewModel(
         factory = ThemeViewModel.Factory(remember { UserPreferencesRepository(context.applicationContext) })
     )
+
+    val ocupado by plantaViewModel.ocupado.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(plantaViewModel) {
+        plantaViewModel.mensajes.collectLatest { snackbar.showSnackbar(it) }
+    }
+    val recordatorios by actualThemeViewModel.areWateringRemindersEnabled.collectAsStateWithLifecycle()
+    val consejos by actualThemeViewModel.areSeasonalTipsEnabled.collectAsStateWithLifecycle()
 
     // Rutas que muestran la barra inferior de navegación
     val rutasConBottomBar = listOf(
@@ -64,12 +79,22 @@ fun MainScreen(
     val showBottomBar = currentRoute in rutasConBottomBar
 
     Scaffold(
+        snackbarHost = {
+            SnackbarHost(snackbar) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = MaterialTheme.colorScheme.inverseSurface,
+                    contentColor = MaterialTheme.colorScheme.inverseOnSurface
+                )
+            }
+        },
         bottomBar = {
             if (showBottomBar) {
                 NavigationBar {
                     NavigationBarItem(
-                        icon = { Icon(Icons.Default.Home, contentDescription = "Jardín") },
+                        icon = { Icon(Icons.Default.Home, contentDescription = null) },
                         label = { Text("Jardín") },
+                        enabled = !ocupado,
                         selected = currentRoute == Rutas.Dashboard.ruta,
                         onClick = {
                             navController.navigate(Rutas.Dashboard.ruta) {
@@ -80,8 +105,9 @@ fun MainScreen(
                         }
                     )
                     NavigationBarItem(
-                        icon = { Icon(Icons.Default.Notifications, contentDescription = "Alertas") },
+                        icon = { Icon(Icons.Default.Notifications, contentDescription = null) },
                         label = { Text("Alertas") },
+                        enabled = !ocupado,
                         selected = currentRoute == Rutas.Alertas.ruta,
                         onClick = {
                             navController.navigate(Rutas.Alertas.ruta) {
@@ -92,8 +118,9 @@ fun MainScreen(
                         }
                     )
                     NavigationBarItem(
-                        icon = { Icon(Icons.Default.Add, contentDescription = "Añadir") },
+                        icon = { Icon(Icons.Default.Add, contentDescription = null) },
                         label = { Text("Añadir") },
+                        enabled = !ocupado,
                         selected = currentRoute == Rutas.AnadirPlanta.ruta,
                         onClick = {
                             navController.navigate(Rutas.AnadirPlanta.ruta) {
@@ -104,8 +131,9 @@ fun MainScreen(
                         }
                     )
                     NavigationBarItem(
-                        icon = { Icon(Icons.Default.Build, contentDescription = "Diagnóstico") },
-                        label = { Text("Diagnóstico") },
+                        icon = { Icon(Icons.Default.Build, contentDescription = null) },
+                        label = { Text("Salud") },
+                        enabled = !ocupado,
                         selected = currentRoute == Rutas.Diagnostico.ruta,
                         onClick = {
                             navController.navigate(Rutas.Diagnostico.ruta) {
@@ -116,8 +144,9 @@ fun MainScreen(
                         }
                     )
                     NavigationBarItem(
-                        icon = { Icon(Icons.Default.Settings, contentDescription = "Ajustes") },
+                        icon = { Icon(Icons.Default.Settings, contentDescription = null) },
                         label = { Text("Ajustes") },
+                        enabled = !ocupado,
                         selected = currentRoute == Rutas.Ajustes.ruta,
                         onClick = {
                             navController.navigate(Rutas.Ajustes.ruta) {
@@ -133,11 +162,9 @@ fun MainScreen(
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = Rutas.Splash.ruta,
+            startDestination = Rutas.Dashboard.ruta,
             modifier = Modifier.padding(innerPadding)
         ) {
-            composable(Rutas.Splash.ruta) { SplashScreen(navController) }
-            composable(Rutas.Auth.ruta) { AuthScreen(navController) }
 
             composable(Rutas.Dashboard.ruta) {
                 DashboardScreen(
@@ -156,7 +183,9 @@ fun MainScreen(
             composable(Rutas.Alertas.ruta) {
                 AlertasScreen(
                     navController = navController,
-                    viewModel = plantaViewModel
+                    viewModel = plantaViewModel,
+                    mostrarRecordatorios = recordatorios,
+                    mostrarConsejos = consejos
                 )
             }
 
