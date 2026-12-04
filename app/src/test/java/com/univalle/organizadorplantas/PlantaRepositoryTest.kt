@@ -80,6 +80,11 @@ class PlantaRepositoryTest {
         val listaEsperada = listOf(planta, planta.copy(id = 2, nombre = "Sábila"))
         `when`(dao.obtenerTodasLasPlantas()).thenReturn(flowOf(listaEsperada))
         val repoConDatos = PlantaRepository(dao)
-        assertEquals(listaEsperada, repoConDatos.plantas.first())
+        assertEquals(listaEsperada, repoConDatos.todasLasPlantas.first())
+    }
+
+    @Test fun obtenerPlantaPorIdRetornaFlujoDelDao() = runTest {
+        `when`(dao.obtenerPlantaPorId(1)).thenReturn(flowOf(planta))
+        assertEquals(planta, repository.obtenerPlantaPorId(1).first())
     }
 }
