@@ -42,4 +42,10 @@ class PlantaRulesTest {
     @Test fun riegoVencido() = assertEquals("Riego vencido hace 2 día(s)", PlantaRules.estadoRiego(monstera, LocalDate.of(2026, 12, 10)))
     @Test fun riegoPendiente() = assertEquals("Próximo riego en 7 día(s)", PlantaRules.estadoRiego(monstera, LocalDate.of(2026, 12, 1)))
     @Test fun cambioDeFrecuenciaRecalculaFecha() = assertEquals(LocalDate.of(2026, 12, 4), PlantaRules.proximoRiego(monstera.copy(diasRiego = 3)))
+
+    @Test fun fechaUltimoRiegoInvalidaRetornaNullYSinRegistro() {
+        val plantaCorrupta = monstera.copy(ultimoRiego = "fecha-invalida")
+        assertNull(PlantaRules.proximoRiego(plantaCorrupta))
+        assertEquals("Sin riegos registrados", PlantaRules.estadoRiego(plantaCorrupta))
+    }
 }
