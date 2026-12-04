@@ -3,6 +3,7 @@ package com.univalle.organizadorplantas
 import com.univalle.organizadorplantas.data.local.room.PlantaDao
 import com.univalle.organizadorplantas.data.local.room.PlantaEntity
 import com.univalle.organizadorplantas.data.repository.PlantaRepository
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
@@ -58,5 +59,9 @@ class PlantaRepositoryTest {
         val plantas = listOf(planta, planta.copy(id = 2))
         repository.insertarPlantas(plantas)
         verify(dao).insertarPlantas(plantas)
+    }
+    @Test fun insertarPropagaErrorDeBaseDeDatos() = runTest {
+        `when`(dao.insertarPlanta(planta)).thenThrow(RuntimeException("Error de escritura"))
+        assertTrue(runCatching { repository.insertarPlanta(planta) }.isFailure)
     }
 }
