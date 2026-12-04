@@ -52,4 +52,11 @@ class PlantaRulesTest {
     @Test fun frecuenciaConEspaciosEsValida() {
         assertNull(PlantaRules.errorRiego("  10  "))
     }
+
+    @Test fun proximoRiegoAplicaMinimoUnDiaSiFrecuenciaEsCeroONegativa() {
+        val plantaCero = monstera.copy(diasRiego = 0)
+        val plantaNegativa = monstera.copy(diasRiego = -5)
+        assertEquals(LocalDate.of(2026, 12, 2), PlantaRules.proximoRiego(plantaCero))
+        assertEquals(LocalDate.of(2026, 12, 2), PlantaRules.proximoRiego(plantaNegativa))
+    }
 }
