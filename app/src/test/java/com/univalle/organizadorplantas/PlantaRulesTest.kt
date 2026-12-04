@@ -48,4 +48,8 @@ class PlantaRulesTest {
         assertNull(PlantaRules.proximoRiego(plantaCorrupta))
         assertEquals("Sin riegos registrados", PlantaRules.estadoRiego(plantaCorrupta))
     }
+
+    @Test fun frecuenciaConEspaciosEsValida() {
+        assertNull(PlantaRules.errorRiego("  10  "))
+    }
 }
