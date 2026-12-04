@@ -64,4 +64,11 @@ class PlantaRepositoryTest {
         `when`(dao.insertarPlanta(planta)).thenThrow(RuntimeException("Error de escritura"))
         assertTrue(runCatching { repository.insertarPlanta(planta) }.isFailure)
     }
+    @Test fun flujoPlantasEmiteListaDelDao() = runTest {
+        val listaEsperada = listOf(planta, planta.copy(id = 2, nombre = "Sábila"))
+        `when`(dao.obtenerTodasLasPlantas()).thenReturn(flowOf(listaEsperada))
+        val repoConDatos = PlantaRepository(dao)
+        assertEquals(listaEsperada, repoConDatos.plantas.first())
+    }.isFailure)
+    }
 }
