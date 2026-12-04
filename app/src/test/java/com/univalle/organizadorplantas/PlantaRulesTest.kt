@@ -59,4 +59,10 @@ class PlantaRulesTest {
         assertEquals(LocalDate.of(2026, 12, 2), PlantaRules.proximoRiego(plantaCero))
         assertEquals(LocalDate.of(2026, 12, 2), PlantaRules.proximoRiego(plantaNegativa))
     }
+
+    @Test fun buscarEnListaVaciaYNormalizacionLuzMayusculas() {
+        assertTrue(PlantaRules.buscar(emptyList(), "Monstera").isEmpty())
+        assertEquals("Baja", PlantaRules.normalizarLuz("BAJA"))
+        assertNull(PlantaRules.normalizarLuz("   "))
+    }
 }
