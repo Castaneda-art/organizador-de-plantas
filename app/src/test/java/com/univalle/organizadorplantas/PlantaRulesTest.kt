@@ -42,4 +42,27 @@ class PlantaRulesTest {
     @Test fun riegoVencido() = assertEquals("Riego vencido hace 2 día(s)", PlantaRules.estadoRiego(monstera, LocalDate.of(2026, 12, 10)))
     @Test fun riegoPendiente() = assertEquals("Próximo riego en 7 día(s)", PlantaRules.estadoRiego(monstera, LocalDate.of(2026, 12, 1)))
     @Test fun cambioDeFrecuenciaRecalculaFecha() = assertEquals(LocalDate.of(2026, 12, 4), PlantaRules.proximoRiego(monstera.copy(diasRiego = 3)))
+
+    @Test fun fechaUltimoRiegoInvalidaRetornaNullYSinRegistro() {
+        val plantaCorrupta = monstera.copy(ultimoRiego = "fecha-invalida")
+        assertNull(PlantaRules.proximoRiego(plantaCorrupta))
+        assertEquals("Sin riegos registrados", PlantaRules.estadoRiego(plantaCorrupta))
+    }
+
+    @Test fun frecuenciaConEspaciosEsValida() {
+        assertNull(PlantaRules.errorRiego("  10  "))
+    }
+
+    @Test fun proximoRiegoAplicaMinimoUnDiaSiFrecuenciaEsCeroONegativa() {
+        val plantaCero = monstera.copy(diasRiego = 0)
+        val plantaNegativa = monstera.copy(diasRiego = -5)
+        assertEquals(LocalDate.of(2026, 12, 2), PlantaRules.proximoRiego(plantaCero))
+        assertEquals(LocalDate.of(2026, 12, 2), PlantaRules.proximoRiego(plantaNegativa))
+    }
+
+    @Test fun buscarEnListaVaciaYNormalizacionLuzMayusculas() {
+        assertTrue(PlantaRules.buscar(emptyList(), "Monstera").isEmpty())
+        assertEquals("Baja", PlantaRules.normalizarLuz("BAJA"))
+        assertNull(PlantaRules.normalizarLuz("   "))
+    }
 }
