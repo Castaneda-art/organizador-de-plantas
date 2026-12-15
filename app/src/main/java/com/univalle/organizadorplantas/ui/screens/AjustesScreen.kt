@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.univalle.organizadorplantas.notifications.RiegoNotificationHelper
 import com.univalle.organizadorplantas.notifications.RiegoScheduler
+import com.univalle.organizadorplantas.viewmodels.AuthViewModel
 import com.univalle.organizadorplantas.viewmodels.ThemeViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
