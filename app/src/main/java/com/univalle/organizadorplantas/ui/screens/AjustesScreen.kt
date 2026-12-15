@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -29,7 +30,8 @@ import com.univalle.organizadorplantas.viewmodels.ThemeViewModel
 @Composable
 fun AjustesScreen(
     themeViewModel: ThemeViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    authViewModel: AuthViewModel? = null
 ) {
     // Observa el estado del tema de forma reactiva con respecto al ciclo de vida
     val isDarkTheme by themeViewModel.isDarkTheme.collectAsStateWithLifecycle()
@@ -170,6 +172,96 @@ fun AjustesScreen(
                     DatoAplicacion("Versión", "1.0.0")
                     DatoAplicacion("Persistencia", "Room SQLite + DataStore")
                     DatoAplicacion("Institución", "Universidad del Valle")
+                }
+            }
+
+            if (authViewModel != null) {
+                val nombreUsuario by authViewModel.userName.collectAsStateWithLifecycle()
+                val correoUsuario by authViewModel.userEmail.collectAsStateWithLifecycle()
+                val cerrandoSesion by authViewModel.cargando.collectAsStateWithLifecycle()
+                val errorAuth by authViewModel.error.collectAsStateWithLifecycle()
+                var mostrarDialogoBorrarCuenta by rememberSaveable { mutableStateOf(false) }
+
+                Text(
+                    text = "Cuenta",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        MensajeError(errorAuth)
+                        if (nombreUsuario.isNotBlank()) {
+                            DatoAplicacion("Usuario", nombreUsuario)
+                        }
+                        if (correoUsuario.isNotBlank()) {
+                            DatoAplicacion("Correo", correoUsuario)
+                        }
+                        OutlinedButton(
+                            onClick = { authViewModel.cerrarSesion() },
+                            enabled = !cerrandoSesion,
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Cerrar sesión")
+                        }
+                        TextButton(
+                            onClick = {
+                                authViewModel.limpiarError()
+                                mostrarDialogoBorrarCuenta = true
+                            },
+                            enabled = !cerrandoSesion,
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Borrar cuenta")
+                        }
+                    }
+                }
+
+                if (mostrarDialogoBorrarCuenta) {
+                    AlertDialog(
+                        onDismissRequest = { mostrarDialogoBorrarCuenta = false },
+                        title = { Text("¿Borrar cuenta?") },
+                        text = {
+                            Text(
+                                "Se eliminarán tus datos de acceso guardados y tendrás que crear una cuenta nueva para volver a ingresar. Esta acción no se puede deshacer."
+                            )
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    mostrarDialogoBorrarCuenta = false
+                                    authViewModel.borrarCuenta()
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.error,
+                                    contentColor = MaterialTheme.colorScheme.onError
+                                )
+                            ) {
+                                Text("Borrar cuenta")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { mostrarDialogoBorrarCuenta = false }) {
+                                Text("Cancelar")
+                            }
+                        }
+                    )
                 }
             }
         }

@@ -1,12 +1,16 @@
 package com.univalle.organizadorplantas.ui.navigation
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -37,13 +41,15 @@ import com.univalle.organizadorplantas.data.local.room.AppDatabase
 import com.univalle.organizadorplantas.data.repository.PlantaRepository
 import com.univalle.organizadorplantas.notifications.RiegoScheduler
 import com.univalle.organizadorplantas.ui.screens.*
+import com.univalle.organizadorplantas.viewmodels.AuthViewModel
 import com.univalle.organizadorplantas.viewmodels.PlantaViewModel
 import com.univalle.organizadorplantas.viewmodels.ThemeViewModel
 
 @Composable
 fun MainScreen(
     themeViewModel: ThemeViewModel? = null,
-    plantaRepository: PlantaRepository? = null
+    plantaRepository: PlantaRepository? = null,
+    authViewModel: AuthViewModel? = null
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -55,10 +61,30 @@ fun MainScreen(
     val factory = remember(repository) { PlantaViewModel.Factory(repository) }
     val plantaViewModel: PlantaViewModel = viewModel(factory = factory)
 
+    val preferencesRepository = remember(context) { UserPreferencesRepository(context.applicationContext) }
+
     // Instancia de ThemeViewModel para Ajustes si no viene inyectada
     val actualThemeViewModel: ThemeViewModel = themeViewModel ?: viewModel(
-        factory = ThemeViewModel.Factory(remember { UserPreferencesRepository(context.applicationContext) })
+        factory = ThemeViewModel.Factory(preferencesRepository)
     )
+    val actualAuthViewModel: AuthViewModel = authViewModel ?: viewModel(
+        factory = AuthViewModel.Factory(preferencesRepository)
+    )
+    val isLoggedIn by actualAuthViewModel.isLoggedIn.collectAsStateWithLifecycle()
+
+    when (isLoggedIn) {
+        null -> {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            return
+        }
+        false -> {
+            LoginScreen(authViewModel = actualAuthViewModel)
+            return
+        }
+        true -> Unit
+    }
 
     val ocupado by plantaViewModel.ocupado.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -199,7 +225,10 @@ fun MainScreen(
             }
 
             composable(Rutas.Ajustes.ruta) {
-                AjustesScreen(themeViewModel = actualThemeViewModel)
+                AjustesScreen(
+                    themeViewModel = actualThemeViewModel,
+                    authViewModel = actualAuthViewModel
+                )
             }
 
             composable(
