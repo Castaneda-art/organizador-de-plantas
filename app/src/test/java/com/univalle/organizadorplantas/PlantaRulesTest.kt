@@ -65,4 +65,14 @@ class PlantaRulesTest {
         assertEquals("Baja", PlantaRules.normalizarLuz("BAJA"))
         assertNull(PlantaRules.normalizarLuz("   "))
     }
+
+    @Test fun plantasPorRegarFiltraVencidasYHoyOrdenadas() {
+        val pothos = PlantaEntity(3, "Pothos", "Epipremnum", 3, "Media", ultimoRiego = "2026-12-01") // próximo 2026-12-04
+        val helecho = PlantaEntity(4, "Helecho", "Nephrolepis", 5, "Baja", ultimoRiego = "2026-12-05") // próximo 2026-12-10
+        val resultado = PlantaRules.plantasPorRegar(
+            listOf(helecho, aloe, monstera, pothos),
+            hoy = LocalDate.of(2026, 12, 8)
+        )
+        assertEquals(listOf(pothos, monstera), resultado)
+    }
 }

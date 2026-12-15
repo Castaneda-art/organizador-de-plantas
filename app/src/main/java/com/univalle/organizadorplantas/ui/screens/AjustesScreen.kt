@@ -1,8 +1,13 @@
 // Ubicación MVVM: app/src/main/java/com/univalle/organizadorplantas/ui/screens/AjustesScreen.kt
 package com.univalle.organizadorplantas.ui.screens
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -17,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.univalle.organizadorplantas.notifications.RiegoNotificationHelper
+import com.univalle.organizadorplantas.notifications.RiegoScheduler
 import com.univalle.organizadorplantas.viewmodels.AuthViewModel
 import com.univalle.organizadorplantas.viewmodels.ThemeViewModel
 
@@ -34,6 +41,19 @@ fun AjustesScreen(
     val alertasClima by themeViewModel.areSeasonalTipsEnabled.collectAsStateWithLifecycle()
     val guardando by themeViewModel.guardando.collectAsStateWithLifecycle()
     val error by themeViewModel.error.collectAsStateWithLifecycle()
+
+    val context = LocalContext.current
+    var tienePermisoNotificaciones by remember {
+        mutableStateOf(RiegoNotificationHelper.tienePermiso(context))
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { concedido ->
+        tienePermisoNotificaciones = concedido
+        if (concedido) {
+            RiegoScheduler.verificarAhora(context)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -91,11 +111,32 @@ fun AjustesScreen(
                 ) {
                     PreferenciaConDescripcion(
                         titulo = "Recordatorios de riego",
-                        descripcion = "Mostrar fechas y estados de riego en Alertas (sin notificaciones del sistema)",
+                        descripcion = "Mostrar fechas en Alertas y enviar notificaciones cuando toque regar",
                         checked = recordatoriosActivos,
                         enabled = !guardando,
-                        onCheckedChange = themeViewModel::setWateringRemindersEnabled
+                        onCheckedChange = { enabled ->
+                            themeViewModel.setWateringRemindersEnabled(enabled)
+                            if (enabled) {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    !RiegoNotificationHelper.tienePermiso(context)
+                                ) {
+                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    RiegoScheduler.verificarAhora(context)
+                                }
+                            }
+                        }
                     )
+
+                    if (recordatoriosActivos && !tienePermisoNotificaciones &&
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    ) {
+                        TextButton(
+                            onClick = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                        ) {
+                            Text("Conceder permiso de notificaciones")
+                        }
+                    }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 

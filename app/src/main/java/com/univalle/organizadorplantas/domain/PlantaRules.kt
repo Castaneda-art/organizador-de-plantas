@@ -17,6 +17,11 @@ object PlantaRules {
     fun proximoRiego(planta: PlantaEntity): LocalDate? = planta.ultimoRiego?.let {
         runCatching { LocalDate.parse(it).plusDays(planta.diasRiego.toLong().coerceAtLeast(1)) }.getOrNull()
     }
+    fun plantasPorRegar(plantas: List<PlantaEntity>, hoy: LocalDate = LocalDate.now()): List<PlantaEntity> =
+        plantas
+            .mapNotNull { planta -> proximoRiego(planta)?.takeIf { !it.isAfter(hoy) }?.let { planta to it } }
+            .sortedBy { it.second }
+            .map { it.first }
     fun estadoRiego(planta: PlantaEntity, hoy: LocalDate = LocalDate.now()): String {
         val fecha = proximoRiego(planta) ?: return "Sin riegos registrados"
         val dias = ChronoUnit.DAYS.between(hoy, fecha)
