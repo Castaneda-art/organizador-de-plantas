@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -28,6 +29,10 @@ class UserPreferencesRepository(private val store: DataStore<Preferences>) {
         val DARK_THEME_KEY = booleanPreferencesKey("dark_theme_enabled")
         val WATERING_REMINDERS_KEY = booleanPreferencesKey("watering_reminders_enabled")
         val SEASONAL_TIPS_KEY = booleanPreferencesKey("seasonal_tips_enabled")
+        val IS_LOGGED_IN_KEY = booleanPreferencesKey("is_logged_in")
+        val USER_NAME_KEY = stringPreferencesKey("user_name")
+        val USER_EMAIL_KEY = stringPreferencesKey("user_email")
+        val USER_PASSWORD_HASH_KEY = stringPreferencesKey("user_password_hash")
     }
 
     // Preferencias observables. Los valores por defecto coinciden con los de Ajustes.
@@ -39,6 +44,18 @@ class UserPreferencesRepository(private val store: DataStore<Preferences>) {
 
     val areSeasonalTipsEnabled: Flow<Boolean> = preferences
         .map { preferences -> preferences[SEASONAL_TIPS_KEY] ?: false }
+
+    val isLoggedIn: Flow<Boolean> = preferences
+        .map { preferences -> preferences[IS_LOGGED_IN_KEY] ?: false }
+
+    val userName: Flow<String> = preferences
+        .map { preferences -> preferences[USER_NAME_KEY] ?: "" }
+
+    val userEmail: Flow<String> = preferences
+        .map { preferences -> preferences[USER_EMAIL_KEY] ?: "" }
+
+    val userPasswordHash: Flow<String> = preferences
+        .map { preferences -> preferences[USER_PASSWORD_HASH_KEY] ?: "" }
 
     // Escrituras persistentes y asíncronas en DataStore.
     suspend fun setDarkTheme(enabled: Boolean) {
@@ -56,6 +73,30 @@ class UserPreferencesRepository(private val store: DataStore<Preferences>) {
     suspend fun setSeasonalTipsEnabled(enabled: Boolean) {
         store.edit { preferences ->
             preferences[SEASONAL_TIPS_KEY] = enabled
+        }
+    }
+
+    suspend fun registrarCuenta(nombre: String, correo: String, passwordHash: String) {
+        store.edit { preferences ->
+            preferences[USER_NAME_KEY] = nombre.trim()
+            preferences[USER_EMAIL_KEY] = correo.trim().lowercase()
+            preferences[USER_PASSWORD_HASH_KEY] = passwordHash
+            preferences[IS_LOGGED_IN_KEY] = true
+        }
+    }
+
+    suspend fun establecerSesionIniciada(iniciada: Boolean) {
+        store.edit { preferences ->
+            preferences[IS_LOGGED_IN_KEY] = iniciada
+        }
+    }
+
+    suspend fun borrarCuenta() {
+        store.edit { preferences ->
+            preferences.remove(USER_NAME_KEY)
+            preferences.remove(USER_EMAIL_KEY)
+            preferences.remove(USER_PASSWORD_HASH_KEY)
+            preferences[IS_LOGGED_IN_KEY] = false
         }
     }
 }
