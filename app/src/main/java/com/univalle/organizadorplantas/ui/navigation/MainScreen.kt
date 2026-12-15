@@ -39,6 +39,7 @@ import androidx.navigation.navArgument
 import com.univalle.organizadorplantas.data.local.datastore.UserPreferencesRepository
 import com.univalle.organizadorplantas.data.local.room.AppDatabase
 import com.univalle.organizadorplantas.data.repository.PlantaRepository
+import com.univalle.organizadorplantas.notifications.RiegoScheduler
 import com.univalle.organizadorplantas.ui.screens.*
 import com.univalle.organizadorplantas.viewmodels.AuthViewModel
 import com.univalle.organizadorplantas.viewmodels.PlantaViewModel
@@ -92,6 +93,10 @@ fun MainScreen(
     }
     val recordatorios by actualThemeViewModel.areWateringRemindersEnabled.collectAsStateWithLifecycle()
     val consejos by actualThemeViewModel.areSeasonalTipsEnabled.collectAsStateWithLifecycle()
+
+    LaunchedEffect(recordatorios) {
+        RiegoScheduler.sincronizar(context, recordatorios)
+    }
 
     // Rutas que muestran la barra inferior de navegación
     val rutasConBottomBar = listOf(

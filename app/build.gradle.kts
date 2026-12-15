@@ -73,6 +73,9 @@ dependencies {
     // DataStore Preferences
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 
+    // WorkManager (recordatorios de riego en segundo plano)
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
+
     // Testing
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:5.14.2")
